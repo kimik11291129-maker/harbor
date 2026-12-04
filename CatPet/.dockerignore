@@ -1,0 +1,9 @@
+node_modules
+dist
+train/.venv
+train/data
+train/dataset
+train/runs
+train/weights
+train/check-root
+.git

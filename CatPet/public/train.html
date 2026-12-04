@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>인형 학습하기</title>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/js/train-page.mjs"></script>
+  </head>
+  <body>
+    <main class="train-page">
+      <header class="train-heading">
+        <h1>인형 학습하기</h1>
+        <a class="btn" href="/">쓰다듬기로 돌아가기</a>
+      </header>
+      <section class="train-actions" aria-label="카메라">
+        <button id="train-camera" class="btn" type="button">카메라 켜기</button>
+        <label>카메라
+          <select id="train-device" class="select"><option value="">기본 카메라</option></select>
+        </label>
+        <p id="train-camera-status" class="status" role="status">카메라를 켜 주세요</p>
+      </section>
+      <div id="train-preview" class="preview" role="group" aria-label="카메라 미리보기">
+        <video id="train-video" playsinline muted aria-hidden="true"></video>
+        <canvas id="train-overlay" tabindex="0" aria-label="인형 틀 편집"
+          aria-describedby="train-hint" hidden></canvas>
+      </div>
+      <section class="train-actions" aria-label="지정">
+        <button id="train-pick" class="btn" type="button" disabled>인형 지정</button>
+        <button id="train-flip" class="btn" type="button" disabled>머리 방향 바꾸기</button>
+        <button id="train-reset" class="btn" type="button" disabled>다시 지정</button>
+        <button id="train-empty" class="btn" type="button" disabled>빈 장면 찍기</button>
+        <p id="train-hint" class="status train-hint" role="status"></p>
+      </section>
+      <section class="train-actions" aria-label="촬영">
+        <button id="train-record" class="btn" type="button" disabled>촬영 시작</button>
+        <output id="train-progress" aria-label="현재 촬영한 장면 수">0 / 20</output>
+        <p id="train-totals" class="status" role="status"></p>
+      </section>
+      <section aria-labelledby="train-sessions-heading">
+        <h2 id="train-sessions-heading">모은 자료</h2>
+        <p id="train-list-status" class="status" role="status"></p>
+        <ul id="train-sessions" class="train-sessions"></ul>
+      </section>
+      <section aria-labelledby="train-learning-heading">
+        <h2 id="train-learning-heading">학습</h2>
+        <div class="train-actions">
+          <button id="train-start" class="btn" type="button" disabled>학습 시작</button>
+          <progress id="train-learning-progress" max="1" value="0" aria-label="학습 진행"></progress>
+          <output id="train-learning-count" aria-label="완료한 에포크">0 / 0</output>
+          <a id="train-use-model" class="btn" href="/" hidden>쓰다듬기에서 써 보기</a>
+        </div>
+        <p id="train-learning-status" class="status" role="status"></p>
+        <p id="train-model-summary" class="status"></p>
+        <p id="train-check-summary" class="status"></p>
+        <details id="train-learning-details" hidden>
+          <summary>최근 학습 기록</summary>
+          <pre id="train-learning-log" class="status" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre>
+        </details>
+      </section>
+      <p class="status">영상과 사진은 이 컴퓨터 안에만 저장합니다</p>
+    </main>
+  </body>
+</html>

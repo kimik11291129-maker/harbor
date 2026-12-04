@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>고양이 인형 인식 시험</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #f0f0e7; background: #171c1a; font: 16px/1.5 system-ui, sans-serif; }
+  main { width: min(100% - 32px, 960px); margin: 24px auto; }
+  h1 { margin: 0 0 12px; font-size: 1.6rem; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  select, button { font: inherit; padding: 5px 8px; }
+  #preview { position: relative; display: block; width: min(100%, 860px); padding: 0; border: 0;
+    aspect-ratio: 4 / 3; background: #0c100e; color: inherit; }
+  #preview video, #preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #preview:enabled { cursor: crosshair; }
+  #preview:focus-visible { outline: 3px solid #72e1a9; outline-offset: 4px; }
+  #status { margin: 8px 0; }
+  #legend { margin: 8px 0; color: #c8d2c8; }
+</style>
+<main>
+  <h1>고양이 인형 인식 시험</h1>
+  <div class="controls">
+    <label>카메라 <select id="device"><option value="">기본 카메라</option></select></label>
+    <button id="camera-toggle" type="button">카메라 켜기</button>
+    <label>인형 찾기 <select id="mode">
+      <option value="auto">자동</option>
+      <option value="manual">눌러서 지정</option>
+    </select></label>
+    <button id="reset" type="button" disabled>다시 지정</button>
+  </div>
+  <p id="status" role="status">카메라를 켜 주세요.</p>
+  <button id="preview" type="button" aria-label="인형 지정 영상" aria-describedby="legend" disabled>
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay" aria-hidden="true"></canvas>
+  </button>
+  <p id="legend">노랑은 감지 후보, 초록은 인형 틀과 머리 방향, 하늘색은 마스크, 분홍은 손 관절입니다. 몸 가운데를 누르고, 머리가 빠지면 머리를 한 번 더 눌러 주세요.</p>
+</main>
+<script type="module">
+  import { createCamera } from './js/camera.mjs';
+  import { drawTrackingOverlay } from './js/camera-overlay.mjs';
+  import { createHandTracker } from './js/hand-tracker.mjs';
+  import { createObjectDetector, createHandLandmarker, createInteractiveSegmenter } from './js/vision.mjs';
+  import { createPlushTracker } from './js/plush-tracker.mjs';
+
+  const video = document.querySelector('#video');
+  const overlay = document.querySelector('#overlay');
+  const preview = document.querySelector('#preview');
+  const ctx = overlay.getContext('2d');
+  const device = document.querySelector('#device');
+  const mode = document.querySelector('#mode');
+  const status = document.querySelector('#status');
+  const toggle = document.querySelector('#camera-toggle');
+  const reset = document.querySelector('#reset');
+  const frame = document.createElement('canvas');
+  frame.getContext('2d', { willReadFrequently: true });
+  const outline = document.createElement('canvas');
+  let outlineMask;
+  let tracker, handModel, handTracker, animation, models, modelStatus = '';
+  let hand = [];
+  let cameraStatus = 'idle';
+  let videoTime = -1;
+  const messages = {
+    idle: '카메라를 켜 주세요.', connecting: '카메라에 연결 중입니다.',
+    open: '카메라가 연결되었습니다.', denied: '브라우저에서 카메라 권한을 허용해 주세요.',
+    unavailable: '카메라를 사용할 수 없습니다. 장치 연결을 확인해 주세요.',
+  };
+  const trackingMessages = {
+    searching: '인형을 찾는 중입니다.', tracking: '인형을 찾았습니다.',
+    held: '손이 인형을 가리고 있습니다.', lost: '인형을 다시 비춰 주세요.',
+  };
+
+  function refreshStatus() {
+    const tracking = cameraStatus === 'open' && tracker ? trackingMessages[tracker.state().status] : '';
+    const message = [messages[cameraStatus], modelStatus || tracking].filter(Boolean).join(' ');
+    if (status.textContent !== message) status.textContent = message;
+    preview.disabled = cameraStatus !== 'open' || !tracker || !video.videoWidth;
+    reset.disabled = preview.disabled || mode.value !== 'manual' || !tracker.state().box;
+  }
+
+  const camera = createCamera(video, (state) => {
+    cameraStatus = state;
+    toggle.textContent = state === 'open' || state === 'connecting' ? '카메라 끄기' : '카메라 켜기';
+    videoTime = -1;
+    hand = [];
+    if (handModel) handTracker = createHandTracker(handModel);
+    if (state !== 'open') {
+      tracker?.setMode(mode.value);
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+    }
+    refreshStatus();
+    if (state === 'open') void refreshDevices();
+  });
+
+  async function refreshDevices() {
+    const cameras = await camera.list();
+    const previous = device.value;
+    device.replaceChildren(new Option('기본 카메라', ''),
+      ...cameras.filter((item) => item.deviceId).map((item, index) =>
+        new Option(item.label || `카메라 ${index + 1}`, item.deviceId)));
+    if (cameras.some((item) => item.deviceId === previous)) device.value = previous;
+  }
+
+  async function loadModels() {
+    modelStatus = '인식 모델을 준비 중입니다.';
+    refreshStatus();
+    const tasks = [];
+    try {
+      tasks.push(await createObjectDetector());
+      tasks.push(await createHandLandmarker());
+      tasks.push(await createInteractiveSegmenter());
+      const [detector, landmarker, segmenter] = tasks;
+      handModel = landmarker;
+      handTracker = createHandTracker(handModel);
+      tracker = createPlushTracker({ detector, segmenter });
+      tracker.setMode(mode.value);
+      modelStatus = '';
+    } catch (error) {
+      for (const task of tasks) task.close();
+      models = null;
+      modelStatus = '인식 모델을 열지 못했습니다. 모델 다운로드를 확인해 주세요.';
+      console.error(error);
+    }
+    refreshStatus();
+  }
+
+  function start() {
+    models ??= loadModels();
+    void camera.start(device.value);
+  }
+
+  function drawMask(mask) {
+    if (!mask) return;
+    if (mask !== outlineMask) {
+      outlineMask = mask;
+      outline.width = mask.width;
+      outline.height = mask.height;
+      const pen = outline.getContext('2d');
+      const data = pen.createImageData(mask.width, mask.height);
+      for (let y = 0; y < mask.height; y++) {
+        for (let x = 0; x < mask.width; x++) {
+          const i = y * mask.width + x;
+          if (!mask.pixels[i]) continue;
+          if (x && y && x + 1 < mask.width && y + 1 < mask.height && mask.pixels[i - 1]
+              && mask.pixels[i + 1] && mask.pixels[i - mask.width] && mask.pixels[i + mask.width]) continue;
+          data.data.set([85, 213, 255, 255], i * 4);
+        }
+      }
+      pen.putImageData(data, 0, 0);
+    }
+    ctx.drawImage(outline, 0, 0, overlay.width, overlay.height);
+  }
+
+  function drawOverlay() {
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    const { detections, mask } = tracker.diagnostics();
+    drawMask(mask);
+    ctx.font = '17px system-ui';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffdd65';
+    for (const { label, score, box } of detections) {
+      ctx.strokeRect(box.x, box.y, box.width, box.height);
+      const text = `${label} ${score.toFixed(2)}`;
+      const y = Math.max(20, box.y);
+      ctx.fillStyle = '#1a211c';
+      ctx.fillRect(box.x, y - 20, ctx.measureText(text).width + 8, 20);
+      ctx.fillStyle = '#ffdd65';
+      ctx.fillText(text, box.x + 4, y - 4);
+    }
+    drawTrackingOverlay(ctx, tracker.state(), hand);
+  }
+
+  function update(now) {
+    animation = requestAnimationFrame(update);
+    if (cameraStatus !== 'open' || !tracker || video.readyState < 2 || video.currentTime === videoTime) return;
+    videoTime = video.currentTime;
+    if (overlay.width !== video.videoWidth || overlay.height !== video.videoHeight) {
+      overlay.width = video.videoWidth;
+      overlay.height = video.videoHeight;
+      preview.style.aspectRatio = `${overlay.width} / ${overlay.height}`;
+    }
+    try {
+      const { landmarks, box } = handTracker.update(video, now);
+      hand = landmarks;
+      tracker.update(video, now, box);
+      drawOverlay();
+    } catch (error) {
+      cancelAnimationFrame(animation);
+      modelStatus = '인식 중 오류가 발생했습니다. 페이지를 다시 열어 주세요.';
+      console.error(error);
+    }
+    refreshStatus();
+  }
+
+  toggle.addEventListener('click', () => {
+    if (cameraStatus === 'open' || cameraStatus === 'connecting') camera.stop();
+    else start();
+  });
+  device.addEventListener('change', () => {
+    if (cameraStatus === 'open' || cameraStatus === 'connecting') start();
+  });
+  mode.addEventListener('change', () => {
+    tracker?.setMode(mode.value);
+    refreshStatus();
+  });
+  reset.addEventListener('click', () => {
+    tracker.reset();
+    drawOverlay();
+    refreshStatus();
+    preview.focus();
+  });
+  preview.addEventListener('click', (event) => {
+    if (!tracker || video.readyState < 2) return;
+    if (mode.value !== 'manual') {
+      mode.value = 'manual';
+      tracker.setMode('manual');
+    }
+    const bounds = preview.getBoundingClientRect();
+    const x = event.detail ? (event.clientX - bounds.left) / bounds.width : 0.5;
+    const y = event.detail ? (event.clientY - bounds.top) / bounds.height : 0.5;
+    frame.width = video.videoWidth;
+    frame.height = video.videoHeight;
+    frame.getContext('2d').drawImage(video, 0, 0);
+    try {
+      tracker.pick(x, y, frame);
+      drawOverlay();
+      refreshStatus();
+    } catch (error) {
+      console.error(error);
+      modelStatus = '인형을 지정하지 못했습니다. 인형을 다시 눌러 주세요.';
+      refreshStatus();
+    }
+  });
+  window.addEventListener('pagehide', () => camera.stop());
+  window.__catpetTest = {
+    debug: () => ({
+      detections: tracker?.diagnostics().detections ?? [],
+      plush: tracker?.state() ?? { status: 'searching', mode: mode.value, box: null, headSign: 0 },
+      handPresent: hand.length > 0,
+      cameraStatus,
+    }),
+  };
+  void refreshDevices();
+  animation = requestAnimationFrame(update);
+</script>
+</html>

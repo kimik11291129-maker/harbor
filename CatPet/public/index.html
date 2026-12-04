@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>고양이 쓰다듬기</title>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/js/main.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <h1 class="visually-hidden">고양이 쓰다듬기</h1>
+      <div id="stage">
+        <canvas aria-label="담요에 엎드린 고양이">담요에 엎드린 고양이</canvas>
+        <button id="camera-preview" class="preview" type="button" aria-label="미리보기에서 인형 지정"
+          aria-describedby="plush-hint" hidden disabled>
+          <video id="camera-video" playsinline muted aria-hidden="true"></video>
+          <canvas id="camera-overlay" aria-hidden="true"></canvas>
+        </button>
+        <button id="theme" class="icon-btn" type="button" aria-label="어두운 화면" title="어두운 화면" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.5A8.7 8.7 0 0 1 8.5 4a8.4 8.4 0 1 0 11.5 11.5Z"/></svg>
+        </button>
+      </div>
+      <div class="controls">
+        <div id="skins" role="group" aria-label="털 무늬"></div>
+        <div class="tools">
+          <button id="sound" class="icon-btn" type="button" aria-label="소리 켜기" title="소리 켜기" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 9h4l5-4v14l-5-4H3z"/>
+              <path class="sound-on" d="M16 8a6 6 0 0 1 0 8m2.5-10.5a9 9 0 0 1 0 13"/>
+              <path class="sound-off" d="m16 10 5 5m0-5-5 5"/>
+            </svg>
+          </button>
+          <button id="fullscreen" class="icon-btn" type="button" aria-label="전체 화면" title="전체 화면" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5m-5 11h5v-5M9 20H4v-5"/></svg>
+          </button>
+          <button id="camera" class="icon-btn" type="button" aria-label="카메라 설정" title="카메라 설정"
+            aria-expanded="false" aria-controls="camera-panel">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h4l1.5-2h5L16 7h4a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/>
+              <circle cx="12" cy="13" r="3.2"/>
+            </svg>
+          </button>
+          <section id="camera-panel" class="sheet" aria-label="카메라 설정" hidden>
+            <button id="camera-toggle" class="btn" type="button">카메라 켜기</button>
+            <label>카메라
+              <select id="camera-device" class="select"><option value="">기본 카메라</option></select>
+            </label>
+            <label>인형 찾기
+              <select id="plush-mode" class="select">
+                <option value="auto">자동</option>
+                <option value="manual">눌러서 지정</option>
+              </select>
+            </label>
+            <div class="camera-actions">
+              <button id="head-dir" class="btn" type="button">머리 방향 · 자동</button>
+              <button id="camera-mirror" class="btn" type="button" aria-pressed="false">거울 뒤집기 · 끔</button>
+              <button id="plush-reset" class="btn" type="button" disabled>다시 지정</button>
+            </div>
+            <p id="camera-status" class="status" role="status">카메라를 켜 주세요</p>
+            <p id="plush-hint" class="status">틀이 머리까지 덮지 않으면 머리를 한 번 더 눌러 주세요</p>
+            <p class="status">영상은 이 컴퓨터 안에서만 처리합니다</p>
+            <a class="btn" href="/train.html">인형 학습하기</a>
+          </section>
+          <p id="sound-status" class="sheet status" role="status" hidden>소리를 시작하지 못했습니다.</p>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "catpet",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "build": "node scripts/build-static.mjs",
+    "models": "node scripts/fetch-models.mjs",
+    "train": "train\\.venv\\Scripts\\python train/plush_train.py train"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.32",
+    "onnxruntime-web": "1.31.1"
+  }
+}
