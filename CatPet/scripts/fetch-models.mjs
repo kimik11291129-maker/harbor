@@ -10,7 +10,7 @@ await mkdir(directory, { recursive: true });
 for (const [path, size] of models) {
   const name = path.split('/').at(-1);
   const destination = new URL(name, directory);
-  const existing = await stat(destination, { throwIfNoEntry: false });
+  const existing = await stat(destination).catch(() => null);
   if (existing?.isFile() && existing.size === size) {
     console.log(`${name}: ${size} bytes (existing)`);
     continue;
