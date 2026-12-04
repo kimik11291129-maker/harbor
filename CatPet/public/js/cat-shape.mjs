@@ -43,7 +43,8 @@ const segments = BODY_CIRCLES.slice(1).map((b, index) => {
   };
 });
 
-function bodyMargin(x, y) {
+// 몸 윤곽 안쪽으로 얼마나 들어왔는지(장면 칸). 바깥이면 음수.
+export function bodyMargin(x, y) {
   let margin = -Infinity;
   for (const { a, length, slope, tangent, dx, dy } of segments) {
     const along = (x - a.x) * dx + (y - a.y) * dy;

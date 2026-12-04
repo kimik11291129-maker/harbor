@@ -27,6 +27,8 @@ const types = {
   '.task': 'application/octet-stream',
   '.tflite': 'application/octet-stream',
   '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
   '.json': 'application/json; charset=utf-8',
   '.onnx': 'application/octet-stream',
 };

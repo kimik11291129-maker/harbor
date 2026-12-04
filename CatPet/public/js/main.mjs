@@ -1,10 +1,10 @@
-import { SCENE } from './cat-shape.mjs';
+import { SCENE, TAIL_BASE, bodyMargin } from './cat-shape.mjs';
 import { connectCameraPanel } from './camera-panel.mjs';
 import { createCatMotion, drawScene } from './cat-render.mjs';
 import { connectControls } from './controls.mjs';
-import { angleDifference, createFur, createTailFur, stepFur } from './fur.mjs';
-import { drawHand, placePose, POSE_OPEN } from './hand.mjs';
-import { createMousePointer } from './pointer.mjs';
+import { HAND_RADIUS, angleDifference, createFur, createTailFur, stepFur } from './fur.mjs';
+import { createHandView, gripAngle, handPoses } from './hand.mjs';
+import { HAND_TILT, createMousePointer } from './pointer.mjs';
 import { createPurr } from './sound.mjs';
 import { createTail, stepTail } from './tail.mjs';
 
@@ -19,14 +19,73 @@ const purr = createPurr();
 const catMotion = createCatMotion();
 const controls = connectControls(purr);
 const camera = connectCameraPanel();
-const handCheck = new URLSearchParams(location.search).get('hand-check');
-const flippedHand = handCheck === 'flipped' ? placePose(
-  POSE_OPEN.map(({ x, y }) => ({ x: -x, y })), 780, 450, 120, 150 * Math.PI / 180,
-) : null;
+// 공개 배포에서 내놓을 기능(카메라·학습)은 config.json이 정한다. 파일이 없으면 둘 다 숨긴다.
+fetch(new URL('../config.json', import.meta.url))
+  .then((response) => (response.ok ? response.json() : {}))
+  .catch(() => ({}))
+  .then((features) => camera.setFeatures(features));
+const handView = createHandView();
+// 처음 온 사람의 안내를 거두는 데 필요한 쓰다듬은 거리(장면 칸).
+const FIRST_STROKE = 200;
+let stroked = 0;
+// 확인용: ?hand-check=open|curl|grab (뒤에 -left를 붙이면 왼손)으로 손 그림을 화면에 세워 둔다.
+const handCheck = new URLSearchParams(location.search).get('hand-check')?.split('-') ?? [];
+const GRIP_TURN = [-75 * Math.PI / 180, 60 * Math.PI / 180];
+let overBody = false;
+let mouseTurn = null;
+
+function choosePose(pointer, held) {
+  if (held) return 'grab';
+  if (pointer.source === 'camera') return pointer.hand.bent ? 'curl' : 'open';
+  // 몸 윤곽 경계에서 자세가 깜빡이지 않도록 들어올 때와 나갈 때 기준을 다르게 둔다.
+  const margin = bodyMargin(pointer.x, pointer.y);
+  if (margin > 12) overBody = true;
+  else if (margin < -18) overBody = false;
+  return overBody ? 'curl' : 'open';
+}
+
+// 이번 프레임에 그릴 손의 자리·회전·자세를 정한다. 손을 그리지 않으면 null.
+function placeHand(pointer, held, elapsed) {
+  if (handPoses().includes(handCheck[0])) {
+    return { x: 780, y: 450, rotation: HAND_TILT, flip: handCheck[1] === 'left' ? -1 : 1,
+      pose: handCheck[0], opacity: 1 };
+  }
+  if (!(pointer.opacity > 0) || !pointer.hand) {
+    mouseTurn = null;
+    return null;
+  }
+  let { rotation } = pointer.hand;
+  if (pointer.source === 'mouse') {
+    if (held) {
+      // 쥔 손은 꼬리가 당겨지는 방향에 맞춰 돌려, 꼬리가 주먹을 가로지르게 한다.
+      const pull = Math.atan2(pointer.y - TAIL_BASE.y, pointer.x - TAIL_BASE.x);
+      rotation = Math.max(GRIP_TURN[0], Math.min(GRIP_TURN[1], angleDifference(0, pull - gripAngle())));
+    }
+    mouseTurn = mouseTurn === null ? rotation
+      : mouseTurn + angleDifference(mouseTurn, rotation) * -Math.expm1(-elapsed / 90);
+    rotation = mouseTurn;
+  } else {
+    mouseTurn = null;
+  }
+  return { ...pointer.hand, rotation, pose: choosePose(pointer, held), opacity: pointer.opacity };
+}
+
+// 세로 화면에서 꼭 보여야 하는 가로 범위: 귀 끝 왼쪽부터 쉬는 꼬리 오른쪽까지.
+const PORTRAIT_FOCUS = { left: 190, right: 1500 };
+// 터치할 때 털이 반응하는 반지름의 최소값(CSS 픽셀). 손가락 바깥에서도 자국이 보이게 한다.
+const TOUCH_RADIUS_PX = 46;
 
 function sceneView(width, height) {
-  const scale = Math.min(width / SCENE.w, height / SCENE.h);
-  return { scale, left: (width - SCENE.w * scale) / 2, top: (height - SCENE.h * scale) / 2 };
+  if (width >= height) {
+    const scale = Math.min(width / SCENE.w, height / SCENE.h);
+    return { scale, left: (width - SCENE.w * scale) / 2, top: (height - SCENE.h * scale) / 2 };
+  }
+  // 세로 화면에서는 좌우 담요 여백을 잘라 고양이를 키운다.
+  const scale = Math.min(height / SCENE.h, width / (PORTRAIT_FOCUS.right - PORTRAIT_FOCUS.left));
+  const visible = width / scale;
+  const viewLeft = Math.max(0, Math.min(SCENE.w - visible,
+    (PORTRAIT_FOCUS.left + PORTRAIT_FOCUS.right - visible) / 2));
+  return { scale, left: -viewLeft * scale, top: (height - SCENE.h * scale) / 2 };
 }
 
 function toScene(clientX, clientY) {
@@ -62,26 +121,32 @@ function frame(now) {
   const { scale, left, top } = sceneView(width, height);
   ctx.setTransform(scale, 0, 0, scale, left, top);
   pointer = camera.read(now) ?? mouse.read(now);
-  const wasHeld = tail.mode === 'held';
   stepTail(tail, pointer, elapsed / 1000);
   const held = tail.mode === 'held';
-  if (held !== wasHeld) {
-    mouse.setPose(held ? 'grab' : 'open');
-    if (pointer.source === 'mouse') pointer = mouse.read(now);
-  }
-  const furPointer = held ? { ...pointer, present: false } : pointer;
+  const radius = pointer.touching ? Math.max(HAND_RADIUS, TOUCH_RADIUS_PX * dpr / scale) : HAND_RADIUS;
+  const furPointer = { ...pointer, radius, present: pointer.present && !held };
   const reaction = stepFur(fur, furPointer, elapsed / 1000);
   pressedCount = reaction.pressedCount;
   motion = catMotion.step(now, reaction.headPressed, held);
-  purr.setIntensity(pressedCount > 0 && Math.hypot(pointer.vx, pointer.vy) > 40 ? 1 : 0);
-  drawScene(ctx, { fur, tailFur, tailPoints: tail.points, pointer: furPointer,
-    ...controls.read(), motion, pressedCount });
-  if (flippedHand || pointer.opacity > 0) {
-    ctx.save();
-    ctx.globalAlpha = flippedHand ? 1 : pointer.opacity;
-    drawHand(ctx, flippedHand ?? pointer.landmarks);
-    ctx.restore();
+  const speed = Math.hypot(pointer.vx, pointer.vy);
+  const stroking = pressedCount > 0 && speed > 40;
+  purr.setIntensity(stroking ? 1 : 0);
+  // 몸을 실제로 쓸었을 때만 센다. 꼬리를 잡거나 담요 위를 지나는 것은 넣지 않는다.
+  if (stroked < FIRST_STROKE && stroking && furPointer.present) {
+    stroked += speed * elapsed / 1000;
+    if (stroked >= FIRST_STROKE) controls.petted();
   }
+  const hand = placeHand(pointer, held, elapsed);
+  if (hand) handView.update(hand, now);
+  const drawHandPart = (part) => {
+    ctx.save();
+    ctx.globalAlpha = hand.opacity;
+    handView.draw(ctx, part);
+    ctx.restore();
+  };
+  drawScene(ctx, { fur, tailFur, tailPoints: tail.points, pointer: furPointer,
+    ...controls.read(), motion, pressedCount, beforeTail: hand ? () => drawHandPart('under') : null });
+  if (hand) drawHandPart('over');
   requestAnimationFrame(frame);
 }
 
@@ -96,6 +161,8 @@ window.__catpet = {
       / Math.max(1, Math.min(frames, frameTimes.length));
     return {
       pointer: { present, x, y, source }, pressedCount, combedCount, skin: controls.read().skin.id, frameMs,
+      hand: { pose: handView.pose(), rotation: mouseTurn ?? pointer.hand?.rotation ?? null,
+        flip: pointer.hand?.flip ?? null, reach: pointer.hand?.reach ?? null },
       camera: camera.debug(),
       tail: { ...tail, points: tail.points.map((point) => ({ ...point })) },
       sound: purr.state(),

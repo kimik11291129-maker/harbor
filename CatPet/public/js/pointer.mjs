@@ -1,21 +1,5 @@
-import { placePose, POSE_GRAB, POSE_OPEN } from './hand.mjs';
-
-const WIDTH = 120;
-const scale = WIDTH / Math.hypot(POSE_OPEN[17].x - POSE_OPEN[5].x, POSE_OPEN[17].y - POSE_OPEN[5].y);
-const palmJoints = [0, 1, 5, 9, 13, 17];
-function centeredPose(joints, anchor, degrees) {
-  const pose = placePose(joints, 0, 0, scale, degrees * Math.PI / 180);
-  const center = anchor.reduce((sum, i) => ({
-    x: sum.x + pose[i].x / anchor.length,
-    y: sum.y + pose[i].y / anchor.length,
-  }), { x: 0, y: 0 });
-  return pose.map((point) => ({ x: point.x - center.x, y: point.y - center.y }));
-}
-
-const poses = {
-  open: centeredPose(POSE_OPEN, palmJoints, -20),
-  grab: centeredPose(POSE_GRAB, [5, 9, 13, 17], 48),
-};
+// 팔이 오른쪽 아래에서 들어오도록 손 그림을 기울인다.
+export const HAND_TILT = -25 * Math.PI / 180;
 
 export function createMousePointer(canvas, toScene) {
   let x = 0;
@@ -25,7 +9,6 @@ export function createMousePointer(canvas, toScene) {
   let lastMove = 0;
   let present = false;
   let activeTouch = null;
-  let pose = poses.open;
   let opacity = 0;
   let tilt = 0;
   let lastRead;
@@ -82,20 +65,20 @@ export function createMousePointer(canvas, toScene) {
   });
 
   return {
-    setPose(name) {
-      pose = poses[name];
-    },
     read(nowMs) {
       const dt = lastRead === undefined ? 0 : Math.max(0, nowMs - lastRead);
       lastRead = nowMs;
       const slowing = Math.exp(-Math.max(0, nowMs - lastMove) / 70);
       const targetTilt = Math.max(-1, Math.min(1, vx * slowing / 450)) * 8 * Math.PI / 180;
       tilt += (targetTilt - tilt) * -Math.expm1(-dt / 120);
-      opacity = Math.min(1, Math.max(0, opacity + (present ? 1 : -1) * dt / 150));
+      // 터치 중에는 실제 손가락이 화면 위에 있으므로 손 그림을 보이지 않는다.
+      const touching = activeTouch !== null;
+      if (touching) opacity = 0;
+      else opacity = Math.min(1, Math.max(0, opacity + (present ? 1 : -1) * dt / 150));
       const lift = 12 * (1 - opacity);
       return {
-        present, x, y, vx: vx * slowing, vy: vy * slowing, source: 'mouse', opacity,
-        landmarks: placePose(pose, x, y - lift, 1, tilt),
+        present, x, y, vx: vx * slowing, vy: vy * slowing, source: 'mouse', opacity, touching,
+        hand: { x, y: y - lift, rotation: HAND_TILT + tilt, flip: 1 },
       };
     },
   };

@@ -174,14 +174,14 @@ function drawEars(ctx, skin, ears, { earAngle, earHeight }) {
 
 function drawPressure(ctx, body, pointer, pressedCount) {
   if (!pointer.present || !pressedCount) return;
-  const { x, y } = pointer;
-  const shadow = ctx.createRadialGradient(x, y, 0, x, y, HAND_RADIUS);
+  const { x, y, radius = HAND_RADIUS } = pointer;
+  const shadow = ctx.createRadialGradient(x, y, 0, x, y, radius);
   shadow.addColorStop(0, `rgba(30,18,14,${0.24 * Math.min(1, pressedCount / 250)})`);
   shadow.addColorStop(1, 'rgba(30,18,14,0)');
   ctx.save();
   ctx.clip(body);
   ctx.fillStyle = shadow;
-  ctx.fillRect(x - HAND_RADIUS, y - HAND_RADIUS, 2 * HAND_RADIUS, 2 * HAND_RADIUS);
+  ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
   ctx.restore();
 }
 
@@ -197,6 +197,7 @@ function addStrand(paths, x, y, angle, base, length, shade, press) {
 }
 
 function addBodyFur(paths, earRoots, { fur, pointer, motion }, ears) {
+  const radius = pointer.radius ?? HAND_RADIUS;
   for (let i = 0; i < fur.x.length; i++) {
     let x = fur.x[i];
     let y = fur.y[i];
@@ -205,8 +206,8 @@ function addBodyFur(paths, earRoots, { fur, pointer, motion }, ears) {
       const dx = x - pointer.x;
       const dy = y - pointer.y;
       const distance = Math.hypot(dx, dy);
-      if (distance > 0 && distance < HAND_RADIUS) {
-        const shift = handInfluence(distance) * press * 10 / distance;
+      if (distance > 0 && distance < radius) {
+        const shift = handInfluence(distance, radius) * press * 10 / distance;
         x += dx * shift;
         y += dy * shift;
       }
@@ -243,7 +244,7 @@ function strokeFur(ctx, shape, paths) {
 }
 
 export function drawScene(ctx, state) {
-  const { skin, tailFur, tailPoints, motion, pointer, pressedCount, theme } = state;
+  const { skin, tailFur, tailPoints, motion, pointer, pressedCount, theme, beforeTail } = state;
   const ears = skin.id === 'siamese' ? earsBySkin.siamese : earsBySkin.usual;
   const body = joinedCirclesPath(BODY_CIRCLES.map((circle, i) => (
     i < 2 ? circle : { ...circle, r: circle.r * motion.breathScale }
@@ -260,6 +261,8 @@ export function drawScene(ctx, state) {
   ctx.fill(shadow);
   ctx.restore();
 
+  // 쥔 손의 손바닥처럼 꼬리 밑에 깔려야 하는 그림은 여기서 그린다.
+  beforeTail?.();
   const tailFurPaths = strokeTones.map(() => new Path2D());
   addTailFur(tailFurPaths, tailFur, tailPoints);
   paintTailCoat(ctx, skin, tail, tailPoints);

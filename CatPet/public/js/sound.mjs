@@ -1,11 +1,12 @@
 const storageKey = 'catpet-sound';
 const volume = 0.18;
 
+// 'on'·'off'는 사용자가 고른 값이고, null은 아직 고른 적이 없다는 뜻이다.
 function readPreference() {
   try {
-    return localStorage.getItem(storageKey) === 'on';
+    return localStorage.getItem(storageKey);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -45,7 +46,9 @@ function createAudio(context) {
 }
 
 export function createPurr() {
-  let enabled = readPreference();
+  const preference = readPreference();
+  let enabled = preference === 'on';
+  let chosen = preference !== null;
   let context;
   let gain;
   let start = 0;
@@ -76,11 +79,12 @@ export function createPurr() {
         gain = createAudio(context);
       }
       await context.resume();
-      enabled = true;
+      enabled = chosen = true;
       savePreference(true);
     },
     disable() {
       enabled = false;
+      chosen = true;
       if (gain) rampTo(0, 0);
       savePreference(false);
     },
@@ -93,6 +97,7 @@ export function createPurr() {
       const active = enabled && context?.state === 'running';
       return {
         enabled,
+        chosen,
         needsActivation: enabled && !active,
         intensity: active ? intensityAt(context.currentTime) : 0,
       };

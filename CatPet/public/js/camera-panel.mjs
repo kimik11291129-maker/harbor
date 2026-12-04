@@ -21,6 +21,17 @@ const STATUS_TEXT = {
   modelError: '인식 모델을 열지 못했습니다. 모델 다운로드를 확인해 주세요',
   trackingError: '인식 중 오류가 발생했습니다. 카메라를 다시 켜 주세요',
 };
+// 설정 창을 접었을 때 무대 구석에 남기는 짧은 상태.
+const CHIP_TEXT = {
+  connecting: '카메라 연결 중',
+  loading: '모델 불러오는 중',
+  searching: '인형 찾는 중',
+  tracking: '인형을 찾음',
+  held: '인형을 찾음',
+  lost: '인형을 놓침',
+  modelError: '모델 오류',
+  trackingError: '인식 오류',
+};
 
 function saved(name) {
   try {
@@ -69,6 +80,8 @@ export function connectCameraPanel() {
   const mirror = byId('camera-mirror');
   const reset = byId('plush-reset');
   const status = byId('camera-status');
+  const chip = byId('camera-chip');
+  const trainLink = byId('train-link');
   const preview = byId('camera-preview');
   const video = byId('camera-video');
   const overlay = byId('camera-overlay');
@@ -86,6 +99,8 @@ export function connectCameraPanel() {
   let visionModels, trackingSession, plushModel, tracker, pointer, errorStatus;
   let lastPresent = -Infinity;
   let searchStarted = 0;
+  let tracked = false;
+  let troubled = false;
 
   function plushState() {
     return tracker?.state() ?? { status: 'searching', mode: mode.value, box: null, headSign: 0 };
@@ -106,6 +121,23 @@ export function connectCameraPanel() {
     const hint = state === 'searching' && mode.value === 'auto' && now - searchStarted >= 5000;
     const message = STATUS_TEXT[state] + (hint ? '. 미리보기에서 인형을 눌러 주세요' : '');
     if (status.textContent !== message) status.textContent = message;
+
+    // 인형을 찾은 뒤에만 설정을 접는다. 그 전에는 권한·준비·오류 안내가 보여야 한다.
+    // 사용자가 다시 연 창은 같은 추적이 이어지는 동안 닫지 않는다.
+    const nowTracked = state === 'tracking' || state === 'held';
+    const trouble = active && (Boolean(errorStatus) || state === 'lost');
+    if (nowTracked && !tracked && !panel.hidden) {
+      if (panel.contains(document.activeElement)) button.focus();
+      setPanel(false);
+    }
+    // 놓치거나 오류가 나면 다시 지정할 수 있게 설정을 연다.
+    if (trouble && !troubled && panel.hidden) setPanel(true);
+    tracked = nowTracked;
+    troubled = trouble;
+    const chipLabel = running && panel.hidden ? `${CHIP_TEXT[state] ?? STATUS_TEXT[state]} · 설정` : '';
+    chip.hidden = !chipLabel;
+    if (chip.textContent !== chipLabel) chip.textContent = chipLabel;
+    chip.dataset.alert = String(trouble);
   }
 
   function renderDirections() {
@@ -187,8 +219,10 @@ export function connectCameraPanel() {
     panel.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
     if (open) void refreshDevices();
+    renderStatus();
   }
   button.addEventListener('click', () => setPanel(panel.hidden));
+  chip.addEventListener('click', () => setPanel(true));
   panel.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     setPanel(false);
@@ -241,6 +275,11 @@ export function connectCameraPanel() {
   renderStatus();
 
   return {
+    // 배포 설정에 따라 카메라 단추와 학습 링크를 따로 내놓는다.
+    setFeatures({ camera: allowCamera = false, training = false } = {}) {
+      button.hidden = !allowCamera;
+      trainLink.hidden = !training;
+    },
     read(now) {
       let current;
       if (pointer && !errorStatus && video.readyState >= 2) {

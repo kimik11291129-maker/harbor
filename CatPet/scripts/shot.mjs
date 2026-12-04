@@ -128,8 +128,29 @@ async function playScenario(send, actions, out) {
       }
       case 'viewport':
         await send('Emulation.setDeviceMetricsOverride', {
-          width: action.width, height: action.height, deviceScaleFactor: 1, mobile: false,
+          width: action.width, height: action.height, deviceScaleFactor: action.dpr ?? 1,
+          mobile: action.mobile ?? false,
         });
+        if (action.mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+        break;
+      case 'swipe': {
+        // 손가락 하나로 민다. hold가 참이면 손가락을 떼지 않고 끝낸다(lift로 뗀다).
+        if (!Number.isSafeInteger(action.steps) || action.steps < 1) {
+          throw new Error('swipe steps must be a positive integer');
+        }
+        const touch = (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: [{ x, y }] });
+        await touch('touchStart', action.x0, action.y0);
+        for (let i = 1; i <= action.steps; i++) {
+          const progress = i / action.steps;
+          await sleep(action.ms ?? 25);
+          await touch('touchMove', action.x0 + (action.x1 - action.x0) * progress,
+            action.y0 + (action.y1 - action.y0) * progress);
+        }
+        if (!action.hold) await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        break;
+      }
+      case 'lift':
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         break;
       case 'eval': {
         const { result, exceptionDetails } = await send('Runtime.evaluate', {

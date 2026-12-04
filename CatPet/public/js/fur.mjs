@@ -19,8 +19,8 @@ export function angleDifference(from, to) {
   return difference - TAU * Math.round(difference / TAU);
 }
 
-export function handInfluence(distance) {
-  const t = Math.max(0, 1 - distance / HAND_RADIUS);
+export function handInfluence(distance, radius = HAND_RADIUS) {
+  const t = Math.max(0, 1 - distance / radius);
   return t * t * (3 - 2 * t);
 }
 
@@ -113,14 +113,15 @@ export function stepFur(fur, pointer, dt) {
   const strength = Math.min(1, speed / 600);
   const heading = Math.atan2(pointer.vy, pointer.vx);
   const { x, y, angle, baseAngle, press } = fur;
+  const radius = pointer.radius ?? HAND_RADIUS;
   let pressedCount = 0;
   let headPressed = false;
   for (let i = 0; i < x.length; i++) {
     const dx = x[i] - pointer.x;
     const dy = y[i] - pointer.y;
     const distanceSquared = dx * dx + dy * dy;
-    const f = pointer.present && distanceSquared < HAND_RADIUS ** 2
-      ? handInfluence(Math.sqrt(distanceSquared)) : 0;
+    const f = pointer.present && distanceSquared < radius ** 2
+      ? handInfluence(Math.sqrt(distanceSquared), radius) : 0;
     press[i] += (f - press[i]) * (f > press[i] ? rise : fall);
     if (press[i] > 0.5) {
       pressedCount++;

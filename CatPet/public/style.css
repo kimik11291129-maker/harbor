@@ -29,6 +29,8 @@ main {
   min-height: 100dvh;
   display: grid;
   grid-template-rows: minmax(240px, 1fr) auto;
+  /* 내용물이 화면 폭보다 넓어도 칸이 밀려나지 않게 한다. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 12px clamp(12px, 2vw, 30px);
 }
@@ -115,6 +117,33 @@ button:focus-visible, .select:focus-visible, a.btn:focus-visible, #train-overlay
 }
 
 #sound[aria-pressed="false"] .sound-on, #sound[aria-pressed="true"] .sound-off { display: none; }
+/* 소리가 꺼져 있거나 다시 켜야 할 때만 단추 옆에 글로 권한다. */
+#sound.nudge { width: auto; grid-auto-flow: column; gap: 6px; padding: 0 12px 0 10px; border-color: var(--accent); }
+#sound:not(.nudge) .nudge-text { display: none; }
+.nudge-text { font-size: 0.875rem; white-space: nowrap; }
+
+.hint, .chip {
+  position: absolute;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  font-size: 0.9rem;
+}
+.hint {
+  bottom: 18px;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 8px 16px;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+.hint.leaving { opacity: 0; }
+.chip { top: 14px; left: 14px; padding: 7px 12px; }
+.chip[data-alert="true"] { border-color: var(--accent); background: var(--active); font-weight: 600; }
 
 .swatch {
   position: relative;
@@ -235,7 +264,9 @@ a.btn { color: inherit; text-decoration: none; }
 
 @media (max-width: 700px) {
   .controls { align-items: flex-start; gap: 12px; }
-  #skins { gap: 10px; }
-  .tools { gap: 4px; }
-  .icon-btn { width: 36px; height: 36px; border-radius: 11px; }
+  /* 무늬 줄은 접지 않고 가로로 밀어 마지막 무늬까지 고른다. 여백은 선택 테두리가 잘리지 않게 둔다. */
+  #skins { gap: 10px; flex-wrap: nowrap; min-width: 0; overflow-x: auto; padding: 5px; margin: -5px; scrollbar-width: none; }
+  .swatch { flex: none; }
+  .tools { gap: 6px; flex: none; }
+  .icon-btn { width: 44px; height: 44px; border-radius: 13px; }
 }
